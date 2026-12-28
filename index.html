@@ -50,15 +50,56 @@ const soma=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 const tabela=(cab,lin)=>`<table><tr>${cab.map(c=>`<th>${c}</th>`).join('')}</tr>${lin.join('')}</table>`;
 let db,L=[],sel=new Set(),rel=false;
 
+// ---- conexão com o Supabase ----
+// Aceita a Project URL, a mesma URL com /rest/v1 no fim ou o endereço do painel. Sempre devolve https://xxxxx.supabase.co
+function urlSupabase(t){
+  t=String(t||'').trim();
+  const painel=t.match(/supabase\.com\/dashboard\/project\/([a-z0-9]{20})/i);
+  if(painel)return `https://${painel[1].toLowerCase()}.supabase.co`;
+  const x=t.match(/^(?:https?:\/\/)?([a-z0-9-]+\.supabase\.co)(?:[\/?#].*)?$/i);
+  return x?'https://'+x[1].toLowerCase():'';
+}
+// Só chave pública: sb_publishable_... ou a antiga "anon". Recusa secret e service_role.
+function erroChave(k){
+  if(/^sb_publishable_[\w-]+$/.test(k))return '';
+  if(k.startsWith('sb_secret_'))return 'Essa é a chave SECRETA. Use a publishable (ou anon).';
+  try{const papel=JSON.parse(atob(k.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).role;
+    return papel=='anon'?'':'Essa chave não é a pública. Use a publishable (ou anon).'}
+  catch(e){return 'Chave incompleta ou inválida. Copie a publishable (ou anon) inteira.'}
+}
+function lerConexao(){
+  try{const c=JSON.parse(localStorage.getItem('cfg')),u=urlSupabase(c.u),k=String(c.k||'').trim();return u&&!erroChave(k)?{u,k}:null}
+  catch(e){return null}
+}
+function trocarConexao(){localStorage.removeItem('cfg');location.reload()}
+function telaConexao(){
+  const salvo=localStorage.getItem('cfg');
+  m.innerHTML=`<div class="c"><h3>Conectar ao banco</h3>${salvo?'<p><b>A conexão salva estava errada.</b> Preencha novamente.</p>':''}
+  <p><input id="u" placeholder="https://xxxxx.supabase.co" size="45"></p><p><input id="k" placeholder="Publishable key (sb_publishable_...) ou anon" size="45"></p><button id="b">Salvar conexão</button></div>`;
+  $('#b').onclick=()=>{
+    const u=urlSupabase($('#u').value),k=$('#k').value.trim(),erro=erroChave(k);
+    if(!u)return alert('Project URL inválida. Ela é assim: https://xxxxx.supabase.co (não é o endereço do GitHub Pages).');
+    if(erro)return alert(erro);
+    localStorage.setItem('cfg',JSON.stringify({u,k}));location.reload();
+  };
+}
+function telaLogin(url){
+  m.innerHTML=`<div class="c"><h3>Entrar</h3><p>Banco: ${h(url)}</p><input id="e" type="email" placeholder="E-mail" autocomplete="username"> <input id="s" type="password" placeholder="Senha" autocomplete="current-password"> <button id="b">Entrar</button> <button class="s" onclick="trocarConexao()">Trocar conexão</button></div>`;
+  const entrar=async()=>{
+    $('#b').disabled=true;
+    const {error}=await db.auth.signInWithPassword({email:$('#e').value.trim(),password:$('#s').value});
+    if(!error)return start();
+    $('#b').disabled=false;
+    alert(error.message=='Invalid login credentials'?'E-mail ou senha incorretos.':'Não foi possível entrar: '+error.message);
+  };
+  $('#b').onclick=entrar;$('#s').onkeydown=e=>{if(e.key=='Enter')entrar()};
+}
 async function start(){
-  const cfg=JSON.parse(localStorage.getItem('cfg')||'null');
-  if(!cfg){m.innerHTML=`<div class="c"><h3>Conectar ao banco</h3><input id="u" placeholder="Project URL" size="35"> <input id="k" placeholder="Chave anon / publishable" size="35"> <button id="b">Salvar</button></div>`;
-    $('#b').onclick=()=>{localStorage.setItem('cfg',JSON.stringify({u:$('#u').value.trim(),k:$('#k').value.trim()}));location.reload()};return}
+  const cfg=lerConexao();
+  if(!cfg)return telaConexao();
   db=supabase.createClient(cfg.u,cfg.k);
-  if(!(await db.auth.getSession()).data.session){
-    m.innerHTML=`<div class="c"><h3>Entrar</h3><input id="e" placeholder="E-mail"> <input id="s" type="password" placeholder="Senha"> <button id="b">Entrar</button></div>`;
-    $('#b').onclick=async()=>{ok(await db.auth.signInWithPassword({email:$('#e').value,password:$('#s').value}));start()};return}
-  $('#nav').innerHTML=`<button onclick="verArq=false;carregar()">📋 Lotes</button> <button onclick="adicionar('')">➕ Novo lote</button> <button onclick="produtos()">📦 Produtos</button> <button onclick="verArq=true;sel.clear();carregar()">🗃️ Arquivados</button> <button onclick="importar()">📥 Importar planilha</button>`;
+  if(!(await db.auth.getSession()).data.session)return telaLogin(cfg.u);
+  $('#nav').innerHTML=`<button onclick="verArq=false;carregar()">📋 Lotes</button> <button onclick="adicionar('')">➕ Novo lote</button> <button onclick="produtos()">📦 Produtos</button> <button onclick="verArq=true;sel.clear();carregar()">🗃️ Arquivados</button> <button onclick="importar()">📥 Importar planilha</button> <button class="s" onclick="trocarConexao()">🔌 Conexão</button>`;
   carregar();
 }
 async function todas(tab,campos,ordem){
