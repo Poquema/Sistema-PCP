@@ -46,6 +46,8 @@ button svg,.ic{width:15px;height:15px;vertical-align:-3px;margin-right:3px}
 .sep input{margin:-3px 0 -3px 6px;vertical-align:middle;position:relative}
 @keyframes som{from{box-shadow:inset 0 0 0 99px rgba(31,95,191,.65)}to{box-shadow:inset 0 0 0 99px rgba(31,95,191,0)}}.q tr.mov td{animation:som 3s ease-out forwards}
 .pc .mp{font-size:11px;background:#eef3fb;border-radius:4px;padding:2px 4px;margin-top:3px}.pc.inc{border:2px dashed #e0a100}
+.ft{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:10px;align-items:start;margin-bottom:8px}#ficha table{margin-bottom:8px}#imp .ft table{table-layout:auto}
+@page{size:A4 landscape;margin:8mm}
 </style></head><body><nav id="nav"></nav><main id="m"></main><div id="imp"></div>
 <script>
 const ET=['Corte','Coladeira','Furadeira','Pintura','Embalagem'];
@@ -108,7 +110,7 @@ async function start(){
   if(!cfg)return telaConexao();
   db=supabase.createClient(cfg.u,cfg.k);
   if(!(await db.auth.getSession()).data.session)return telaLogin(cfg.u);
-  $('#nav').innerHTML=`<button onclick="verArq=false;carregar()">📋 Lotes</button> <button onclick="adicionar('')">➕ Novo lote</button> <button onclick="produtos()">📦 Produtos</button> <button onclick="verArq=true;sel.clear();carregar()">🗃️ Lotes finalizados</button> <button onclick="importar()">📥 Importar planilha</button> <button class="s" onclick="trocarConexao()">🔌 Conexão</button><span id="acoes"></span>`;
+  $('#nav').innerHTML=`<button onclick="verArq=false;carregar()">📋 Lotes</button> <button onclick="adicionar('')">➕ Novo lote</button> <button onclick="produtos()">📦 Produtos</button> <button onclick="verArq=true;sel.clear();carregar()">🗃️ Lotes finalizados</button> <button onclick="importar()">📥 Importar planilha</button> <button onclick="fichas()">📑 Ficha técnica</button><span id="acoes"></span>`;
   $('#nav').addEventListener('click',e=>{if(!e.target.closest('#acoes'))$('#acoes').innerHTML=''},true);
   carregar();
 }
@@ -334,10 +336,10 @@ async function mudar(id){
 async function copiarCores(p){
   if(!p.cod)return;
   const k=p.cod.split('.')[0]+'.',outros=ok(await db.from('produtos').select('volume,cod,descricao,mat').like('cod',k+'%')).filter(x=>x.volume!=p.volume&&!x.volume.startsWith('MOD-')&&x.cod.startsWith(k)&&palavra(x)==palavra(p)&&parte(x.descricao)==parte(p.descricao));
-  for(const x of outros){const mat=Array.from({length:20},(_,i)=>x.mat[i]??0);for(const i of [0,1,2,3,4,5,6,7,8,9,10,11,13,14])if(p.mat[i]>0)mat[i]=p.mat[i];mat[15]=1;ok(await db.from('produtos').update({mat}).eq('volume',x.volume))}
+  for(const x of outros){const mat=Array.from({length:22},(_,i)=>x.mat[i]??0);for(const i of [0,1,2,3,4,5,6,7,8,9,10,11,13,14])if(p.mat[i]>0)mat[i]=p.mat[i];mat[15]=1;ok(await db.from('produtos').update({mat}).eq('volume',x.volume))}
 }
 async function ficha(id){
-  const p=L.find(x=>x.id==id).produtos,mat=Array.from({length:20},(_,i)=>p.mat[i]??0);
+  const p=L.find(x=>x.id==id).produtos,mat=Array.from({length:22},(_,i)=>p.mat[i]??0);
   for(const [i,n] of [[10,'Peso líquido (kg) por unidade'],[11,'Peso bruto (kg) por unidade'],[13,'Peças por unidade'],[14,'Setup']]){const v=prompt(`${n} de ${p.volume}:`,mat[i]);if(v===null)return;mat[i]=num(v)}
   mat[15]=1;
   ok(await db.from('produtos').update({mat}).eq('volume',p.volume));await copiarCores({...p,mat});recarregar();
@@ -359,6 +361,7 @@ function relatorio(){
   return {head,body,meta,mm,tot:{head:['Qtd',...cm.map(NM)],body:[fmt(soma(r,l=>l.qtd)),...cm.map(i=>fmt(total(r,i)))]},titulo:(verArq?'Lotes finalizados':'Lotes de produção')+' (* volumes do mesmo produto)'};
 }
 function preparar(){
+  if($('#ficha'))return prepFicha();
   if(!L.length)return;const x=relatorio();
   const c=(v,tag,st='')=>typeof v=='object'?`<${tag} colspan="${v.colSpan||1}" rowspan="${v.rowSpan||1}"><b>${h(v.content)}</b></${tag}>`:`<${tag} style="${st}">${h(v)}</${tag}>`;
   $('#imp').innerHTML=`<h3>${x.titulo}</h3><table><colgroup>${x.mm.map(w=>`<col style="width:${(w/2.87).toFixed(2)}%">`).join('')}</colgroup><thead>${x.head.map(r=>`<tr>${r.map(v=>c(v,'th')).join('')}</tr>`).join('')}</thead><tbody>${x.body.map((r,i)=>{const t=x.meta[i];return t=='sep'?`<tr class="sep"><td colspan="${r.length}"></td></tr>`:`<tr class="${t=='sub'?'sub':''}">${r.map((v,j)=>c(v,'td',!j&&tinta(t)?'background:'+tinta(t):'')).join('')}</tr>`}).join('')}</tbody></table>
@@ -474,7 +477,7 @@ function porVolume(g){
 async function produtos(){
   rel=false;m.innerHTML='<p>Carregando produtos…</p>';
   const T0=await todas('produtos','volume,cod,cor,descricao,mat,img','volume'),P=T0.filter(p=>!p.volume.startsWith('MOD-')),M=new Set();
-  const incompletos=T0.filter(x=>x.volume.startsWith('MOD-')&&!P.some(p=>p.cod.startsWith(x.cod+'.')&&novoP(p)));
+  const incompletos=T0.filter(x=>/^MOD-\d/.test(x.volume)&&!P.some(p=>p.cod.startsWith(x.cod+'.')&&novoP(p)));
   const sp=P.filter(p=>!(p.mat[11]>0)).length;
   m.innerHTML=`<div class="c"><h3>Produtos</h3><div class="bar"><button onclick="formulario()">➕ Cadastrar produto</button><button class="s" onclick="semelhanca()">🧩 Comparar peças</button></div>
   <div class="bar"><input id="f" placeholder="Código, volume ou nome e Enter" size="30"><select id="tp">${[['','Todos'],['n','Novos'],['a','Antigos'],['f','Fora de linha'],['p',`Sem peso (${sp})`],['s','Sem código / com erro']].map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select>
@@ -515,7 +518,7 @@ async function produtos(){
   document.querySelectorAll('[data-a]').forEach(bt=>bt.onclick=async()=>{
     if(!M.size)return alert('Marque os produtos primeiro.');
     const [i,v]=bt.dataset.a.split(':').map(Number);bt.disabled=true;
-    for(const p of P)if(M.has(p.volume)){const mat=Array.from({length:20},(_,k)=>p.mat[k]??0);mat[i]=v;if(v==-1)mat[18]=0;ok(await db.from('produtos').update({mat}).eq('volume',p.volume));p.mat=mat}
+    for(const p of P)if(M.has(p.volume)){const mat=Array.from({length:22},(_,k)=>p.mat[k]??0);mat[i]=v;if(v==-1)mat[18]=0;ok(await db.from('produtos').update({mat}).eq('volume',p.volume));p.mat=mat}
     M.clear();bt.disabled=false;lista()});
   $('#b').onclick=lista;['tp','or','d1','d2'].forEach(i=>$('#'+i).onchange=lista);lista();
 }
@@ -562,7 +565,7 @@ async function semelhanca(){
   };
 }
 async function formulario(editar,novo){
-  const modelos=ok(await db.from('produtos').select().like('volume','MOD-%').order('volume'));
+  const modelos=ok(await db.from('produtos').select().like('volume','MOD-%').order('volume')).filter(p=>!/^MOD-(FT|IGN)/.test(p.volume));
   const campo=(id,n,extra='')=>`<label style="display:inline-block;margin:4px">${n}<br><input id="${id}" ${extra}></label>`;
   m.innerHTML=`<div class="c"><h3>${editar?'Editar produto':'Cadastrar produto novo'}</h3>
   <p class="np">Puxar materiais de: <select id="mo"><option value="">modelo do BANCO_DADOS…</option>${modelos.map((p,i)=>`<option value="${i}">${h(p.descricao)}</option>`).join('')}</select>
@@ -604,7 +607,7 @@ async function formulario(editar,novo){
     if(!(num($('#m10').value)>0&&num($('#m11').value)>0)&&!confirm('Peso líquido ou bruto está vazio. Salvar assim mesmo?'))return;
     const antigo=editar?(await busca(volume)).mat:[];
     const mat=[...MAT.keys()].map(i=>num($('#m'+i).value));
-    mat[12]=antigo[12]??-Math.round(Date.now()/1000);mat[13]=num($('#m13').value);mat[14]=num($('#m14').value);mat[15]=1;mat[16]=1;mat[17]=antigo[17]??0;mat[18]=antigo[18]??0;mat[19]=antigo[19]||hoje();
+    mat[12]=antigo[12]??-Math.round(Date.now()/1000);mat[13]=num($('#m13').value);mat[14]=num($('#m14').value);mat[15]=1;mat[16]=1;mat[17]=antigo[17]??0;mat[18]=antigo[18]??0;mat[19]=antigo[19]||hoje();mat[20]=antigo[20]??0;
     ok(await db.from('produtos').upsert({volume,cod,cor:$('#cr').value.trim(),descricao,mat}));
     await copiarCores({volume,cod,descricao,mat});
     alert('Produto salvo.');produtos();
@@ -612,15 +615,15 @@ async function formulario(editar,novo){
 }
 function importar(){
   rel=false;
-  m.innerHTML=`<div class="c"><h3>Importar produtos da planilha</h3><p>Só os produtos. Lotes e lançamentos não são tocados.</p><input type="file" id="a" accept=".xlsx"><div id="r"></div></div>`;
+  m.innerHTML=`<div class="c"><h3>Importar produtos da planilha</h3><p>Compara com o sistema antes de gravar. Lotes e lançamentos não são tocados.</p><input type="file" id="a" accept=".xlsx"><div id="r"></div></div>`;
   $('#a').onchange=async ev=>{
     $('#r').textContent='Lendo…';
     const wb=XLSX.read(await ev.target.files[0].arrayBuffer());
     const rows=n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,range:0,defval:''});
     if(!wb.Sheets['RELAÇÃO_PRODUTOS']||!wb.Sheets['BANCO_DADOS'])return $('#r').textContent='Arquivo sem as abas esperadas.';
-    const arq={},nome={},ps={},banco=rows('BANCO_DADOS');
+    const arq={},nome2={},ps={},banco=rows('BANCO_DADOS');
     for(const r of banco.slice(0,1600)){const k=String(r[0]).match(/(\d{3}) .*CUSTO DO PRODUTO/);if(!k)continue;
-      const a=arq[k[1]]??={};nome[k[1]]=limpa(r[0]);
+      const a=arq[k[1]]??={};nome2[k[1]]=limpa(r[0]);
       for(const [c,v] of [[2,3],[7,9],[11,12],[15,19]]){const n=String(r[c]).trim();if(n&&!(n in a))a[n]=num(r[v])}}
     for(const r of banco.slice(1627)){const v=String(r[0]).trim().toUpperCase();if(v&&!ps[v])ps[v]=[num(r[8]),num(r[9])]}
     const occ=new Map();
@@ -635,44 +638,131 @@ function importar(){
       if(!l.some(x=>x.cod==cod&&x.descricao==p.descricao&&String(x.mat.slice(0,12))==String(mat.slice(0,12))))l.push(p);
       occ.set(volume,l);
     });
-    const rep=[...occ.values()].filter(l=>l.length>1),porCod=new Map();
-    for(const [p] of occ.values()){const k=p.cod+'|'+parte(p.descricao);porCod.set(k,[...(porCod.get(k)||[]),p])}
-    const mesmo=[...porCod.values()].filter(l=>l.length>1),estranho=[...occ.keys()].filter(v=>v[0]!='V');
-    $('#r').innerHTML=`<p><b>${occ.size}</b> volumes para cadastrar.</p>
-    <details open><summary><b>${rep.length}</b> volumes repetidos com dados diferentes (escolha qual vale; já vem o mais novo)</summary>${tabela(['Volume','Qual usar'],rep.map(l=>`<tr><td>${h(l[0].volume)}</td><td><select class="esc" data-v="${h(l[0].volume)}">${l.map((p,i)=>`<option value="${i}">${h(p.cod+' '+p.descricao)} | chapa ${fmt(soma(p.mat.slice(0,4),x=>x))} | ${fmt(p.mat[11])} kg</option>`).join('')}</select></td></tr>`))}</details>
-    <details><summary><b>${mesmo.length}</b> códigos repetidos em volumes diferentes (todos serão cadastrados)</summary>${tabela(['Código','Volumes'],mesmo.map(l=>`<tr><td>${h(l[0].cod)} ${h(l[0].descricao)}</td><td>${h(l.map(p=>p.volume).join(', '))}</td></tr>`))}</details>
-    ${estranho.length?`<p>Volumes que não começam com V, confira: <b>${h(estranho.join(', '))}</b></p>`:''}
-    <p><label><input type="checkbox" id="up"> Atualizar também os volumes que já estão em lotes</label></p><button id="g">Gravar produtos</button><p id="st"></p>`;
+    $('#r').textContent='Comparando com o sistema…';
+    const T0=await todas('produtos','volume,cod,cor,descricao,mat','volume'),antes=new Map(T0.map(p=>[p.volume,p]));
+    const usados=new Set((await todas('lotes','volume','id')).map(l=>l.volume));
+    const reg=ok(await db.from('produtos').select('volume,pecas').eq('volume','MOD-IGN').maybeSingle()),IGN={...(reg?.pecas||{})};
+    const CAMPOS=[0,1,2,3,4,5,6,7,8,9,10,11,13,14],nome=i=>MAT[i]||(i==13?'Peças':'Setup');
+    const assin=p=>JSON.stringify([p.cod,p.descricao,...CAMPOS.map(i=>Math.round((p.mat[i]||0)*100)/100)]);
+    const porCod=new Map();T0.forEach(p=>{if(p.cod&&!p.volume.startsWith('MOD-')&&p.mat[17]!=1){const k=p.cod+'|'+parte(p.descricao);porCod.set(k,[...(porCod.get(k)||[]),p])}});
+    const novos=[],alter=[],ignor=[],iguais=[];
+    for(const [p] of occ.values()){
+      const v=antes.get(p.volume),sg=assin(p);
+      if(!v){(IGN[p.volume]==sg?ignor:novos).push({p,sg,velhos:porCod.get(p.cod+'|'+parte(p.descricao))||[]});continue}
+      if(v.mat[20]==sg)continue;
+      const d=[];if(p.cod&&p.cod!=v.cod)d.push(`Código: ${v.cod||'-'} → ${p.cod}`);if(p.descricao&&p.descricao!=v.descricao)d.push(`Nome: ${v.descricao} → ${p.descricao}`);
+      CAMPOS.forEach(i=>{if(p.mat[i]>0&&Math.abs(p.mat[i]-(v.mat[i]||0))>.01)d.push(`${nome(i)}: ${fmt(v.mat[i]||0)} → ${fmt(p.mat[i])}`)});
+      (d.length?alter:iguais).push({p,sg,v,d});
+    }
+    const subst=novos.filter(x=>x.velhos.length),puros=novos.filter(x=>!x.velhos.length),M=new Set(),ACAO=new Map();
+    const bloco=(id,titulo,lista,cab,lin)=>lista.length?`<details open><summary><b>${titulo}: ${lista.length}</b></summary>${id?`<button class="todos" data-g="${id}">Marcar todos</button>`:''}${tabela(cab,lista.slice(0,300).map(lin))}${lista.length>300?`<p>Mostrando 300 de ${lista.length}. "Marcar todos" vale para todos.</p>`:''}</details>`:'';
+    const ck=x=>`<input type="checkbox" class="im" data-v="${h(x.p.volume)}">`,info=x=>[h(x.p.volume),h(x.p.cod),h(x.p.descricao)].map(c=>`<td>${c}</td>`).join('');
+    const nada=!puros.length&&!subst.length&&!alter.length;
+    $('#r').innerHTML=`${nada?'<p><b>Nenhuma novidade na planilha.</b></p>':'<p><b>Nada vem marcado.</b> Só entra o que você marcar.</p>'}
+      ${bloco('n','Produtos novos',puros,['Importar','Volume','Código','Nome'],x=>`<tr><td>${ck(x)}</td>${info(x)}</tr>`)}
+      ${bloco('','Possíveis substitutos (mesmo código de um produto que já existe)',subst,['O que fazer','Volume','Código','Nome','Já existe'],x=>`<tr><td><select class="sb" data-v="${h(x.p.volume)}"><option value="">Não importar</option><option value="s">Substituir o antigo</option><option value="d">Manter os dois</option></select></td>${info(x)}<td>${h(x.velhos.map(o=>o.volume+' '+o.descricao).join(' / '))}</td></tr>`)}
+      ${bloco('a','Alterados (desmarcado = manter como está)',alter,['Atualizar','Volume','Código','Nome','Mudanças'],x=>`<tr><td>${ck(x)}</td>${info(x)}<td>${x.d.map(h).join('<br>')}${usados.has(x.p.volume)?'<br><b>⚠ está em um lote</b>':''}</td></tr>`)}
+      ${bloco('i','Ignorados antes',ignor,['Importar','Volume','Código','Nome'],x=>`<tr><td>${ck(x)}</td>${info(x)}</tr>`)}
+      <p><button id="g">Gravar escolhas</button></p><p id="st"></p>`;
+    const G={n:puros,a:alter,i:ignor};
+    document.querySelectorAll('.im').forEach(c=>c.onchange=()=>c.checked?M.add(c.dataset.v):M.delete(c.dataset.v));
+    document.querySelectorAll('.sb').forEach(c=>c.onchange=()=>ACAO.set(c.dataset.v,c.value));
+    document.querySelectorAll('.todos').forEach(b=>b.onclick=()=>{const l=G[b.dataset.g],tirar=l.every(x=>M.has(x.p.volume));l.forEach(x=>tirar?M.delete(x.p.volume):M.add(x.p.volume));document.querySelectorAll('.im').forEach(c=>c.checked=M.has(c.dataset.v))});
     $('#g').onclick=async()=>{
+      const emLote=alter.filter(x=>M.has(x.p.volume)&&usados.has(x.p.volume)).length;
+      const n=puros.concat(ignor).filter(x=>M.has(x.p.volume)).length+subst.filter(x=>ACAO.get(x.p.volume)).length,at=alter.filter(x=>M.has(x.p.volume)).length;
+      if(!confirm(`Importar ${n} novo(s) e atualizar ${at}. O que não foi marcado fica como está.${emLote?` ATENÇÃO: ${emLote} atualizado(s) estão em lotes e os materiais deles vão mudar.`:''}`))return;
       $('#g').disabled=true;
-      document.querySelectorAll('.esc').forEach(x=>{const l=occ.get(x.dataset.v);l.unshift(...l.splice(+x.value,1))});
-      const antes=new Map((await todas('produtos','volume,mat','volume')).map(p=>[p.volume,p.mat]));
-      const usados=new Set((await todas('lotes','volume','id')).map(l=>l.volume));
-      const up=$('#up').checked,all=[];let site=0;
-      for(const [p] of occ.values()){
-        const v=antes.get(p.volume);
-        if(v&&v[16]){site++;continue}
-        if(!up&&usados.has(p.volume))continue;
-        if(v)for(const k of [10,11,13,14])if((v[15]&&v[k])||!p.mat[k])p.mat[k]=v[k]||0;
-        if(v&&v[15])p.mat[15]=1;
-        p.mat[17]=v?.[17]||0;p.mat[18]=v?.[18]||0;p.mat[19]=v?.[19]||hoje();
-        all.push(p);
+      const linhas=[],tam=m=>Array.from({length:22},(_,i)=>m[i]??0),fora=new Map();
+      for(const x of puros.concat(ignor,subst)){
+        const acao=subst.includes(x)?ACAO.get(x.p.volume):M.has(x.p.volume)?'d':'';
+        if(!acao){IGN[x.p.volume]=x.sg;continue}
+        delete IGN[x.p.volume];const mat=tam(x.p.mat);mat[19]=hoje();mat[20]=x.sg;linhas.push({...x.p,mat});
+        if(acao=='s')x.velhos.forEach(o=>fora.set(o.volume,o));
       }
-      const mods=[];for(const k in arq){const peso=[...occ.values()].map(l=>l[0]).find(p=>p.cod.startsWith(k));
-        mods.push({pecas:lePecas(banco.slice(0,1600).filter(r=>String(r[0]).match(/(\d{3}) .*CUSTO DO PRODUTO/)?.[1]==k)),volume:'MOD-'+k,cod:k,cor:'',descricao:nome[k],mat:[...ROT.map(n=>arq[k][n]||0),peso?.mat[10]||0,peso?.mat[11]||0]})}
-      const linhas=all.map(p=>({...p,mat:Array.from({length:20},(_,i)=>p.mat[i]??0)}));
+      for(const x of alter){
+        const mat=tam(x.v.mat);mat[20]=x.sg;let {cod,cor,descricao}=x.v;
+        if(M.has(x.p.volume)){CAMPOS.forEach(i=>{if(x.p.mat[i]>0)mat[i]=x.p.mat[i]});cod=x.p.cod||cod;cor=x.p.cor||cor;descricao=x.p.descricao||descricao}
+        linhas.push({volume:x.p.volume,cod,cor,descricao,mat});
+      }
+      for(const x of iguais){const mat=tam(x.v.mat);mat[20]=x.sg;linhas.push({volume:x.p.volume,cod:x.v.cod,cor:x.v.cor,descricao:x.v.descricao,mat})}
+      for(const o of fora.values()){const mat=tam(o.mat);mat[17]=1;linhas.push({volume:o.volume,cod:o.cod,cor:o.cor,descricao:o.descricao,mat})}
       for(let i=0;i<linhas.length;i+=500){ok(await db.from('produtos').upsert(linhas.slice(i,i+500)));$('#st').textContent=`Gravando ${Math.min(i+500,linhas.length)} de ${linhas.length}…`}
-      ok(await db.from('produtos').upsert(mods.map(p=>({...p,mat:Array.from({length:17},(_,i)=>p.mat[i]??0)}))));
-      $('#st').textContent=`Pronto. ${site?site+' cadastrados pelo site foram mantidos.':''}`;
+      const mods=Object.keys(arq).filter(k=>!antes.has('MOD-'+k)).map(k=>({volume:'MOD-'+k,cod:k,cor:'',descricao:nome2[k],mat:tam(ROT.map(r=>arq[k][r]||0)),pecas:lePecas(banco.slice(0,1600).filter(r=>String(r[0]).match(/(\d{3}) .*CUSTO DO PRODUTO/)?.[1]==k))}));
+      if(mods.length)ok(await db.from('produtos').upsert(mods));
+      ok(await db.from('produtos').upsert({volume:'MOD-IGN',cod:'',cor:'',descricao:'histórico da importação',mat:tam([]),pecas:IGN}));
+      $('#st').textContent=`Pronto: ${n} importado(s), ${at} atualizado(s).`;
     };
   };
 }
-document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.id=='f')$('#b').click()});
+// ---------- ficha técnica ----------
+const CARAC=[['fab','Fabricado em'],['corr','Corrediças'],['pes','Pés'],['pux','Puxadores'],['dob','Dobradiças'],['pint','Tipo de pintura'],['acab','Acabamento']];
+let FT=null;
+async function fichas(){
+  rel=false;FT=null;m.innerHTML='<p>Carregando…</p>';
+  const T=await todas('produtos','volume,cod,cor,descricao,mat,img,pecas','volume');
+  const salvas=new Map(T.filter(p=>p.volume.startsWith('MOD-FT-')).map(p=>[p.volume.slice(7),p.pecas||{}])),G=new Map();
+  T.filter(p=>!p.volume.startsWith('MOD-')&&p.cod&&!fora(p)).forEach(p=>{const k=modelo(p);G.set(k,[...(G.get(k)||[]),p])});
+  const titulo=g=>g[0].cod.split('.')[0]+' · '+limpa(g[0].descricao).replace(/\s*V?\d\/\d\s*$/i,'').replace(corDe(g[0]),'').replace(/^A?\d{3,4}\s+/,'').trim();
+  m.innerHTML=`<div class="c np"><h3>Ficha técnica</h3><div class="bar"><input id="f" placeholder="Código ou nome e Enter" size="30"><button id="b">🔍 Buscar</button><button id="xl">📊 Excel das fichas salvas</button></div><div id="l"></div></div><div id="fx"></div>`;
+  $('#b').onclick=()=>{const q=$('#f').value.trim().toLowerCase(),r=[...G].filter(([k,g])=>/^\d{2,4}$/.test(q)?k.startsWith(q):titulo(g).toLowerCase().includes(q));
+    $('#l').innerHTML=r.slice(0,30).map(([k,g],i)=>`<button class="s ab" data-i="${i}">${salvas.has(k)?'✅ ':''}${h(titulo(g))}</button>`).join(' ')||'Nada encontrado.';
+    document.querySelectorAll('.ab').forEach(x=>x.onclick=()=>abrir(...r[x.dataset.i]))};
+  $('#f').onkeydown=e=>{if(e.key=='Enter')$('#b').click()};
+  $('#xl').onclick=async()=>{
+    const r=[...salvas].filter(([k])=>G.has(k));if(!r.length)return alert('Nenhuma ficha salva ainda.');
+    const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Fichas');
+    ws.addRow(['Produto','Código','Cor','Volume','EAN','Altura mm','Largura mm','Profundidade mm','Emb. altura','Emb. largura','Emb. prof.','Cubagem m³','Peso líquido','Peso bruto',...CARAC.map(c=>c[1])]).font={bold:true};
+    for(const [k,f] of r)for(const p of G.get(k)){const e=f.emb?.[parte(p.descricao)]||[];
+      ws.addRow([titulo(G.get(k)),p.cod,corDe(p),p.volume,f.ean?.[p.volume]||'',num(f.alt),num(f.larg),num(f.prof),num(e[0]),num(e[1]),num(e[2]),+cub(e).toFixed(4),p.mat[10]||0,p.mat[11]||0,...CARAC.map(c=>f[c[0]]||'')])}
+    ws.columns.forEach(c=>c.width=15);ws.getColumn(1).width=42;
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()]));a.download='fichas_tecnicas.xlsx';a.click();
+  };
+  function abrir(k,g){
+    const f=salvas.get(k)||{},V=new Map();g.forEach(p=>{const v=parte(p.descricao);if(!V.has(v)||!(V.get(v).mat[11]>0))V.set(v,p)});
+    FT={k,g,titulo:titulo(g),vols:[...V].sort((a,b)=>a[0].localeCompare(b[0])),img:g.find(p=>p.img)?.img};
+    const inp=(id,v,n=8)=>`<input id="${id}" value="${h(v||'')}" size="${n}">`;
+    $('#fx').innerHTML=`<div class="c" id="ficha"><div class="bar np"><button id="sv">💾 Salvar ficha</button><button onclick="imprimir()">🖨️ Imprimir</button><button onclick="pdfFicha()">📄 Salvar PDF</button></div>
+      <h3>FICHA TÉCNICA - POQUEMA &nbsp; ${h(FT.titulo)}</h3><div class="ft">
+      <div>${FT.img?`<img src="${h(FT.img)}" style="max-width:100%">`:'<p>Sem foto. Adicione em Produtos.</p>'}</div>
+      <table><tr><th colspan="2">Produto montado (mm)</th></tr>${[['alt','Altura'],['larg','Largura'],['prof','Profundidade']].map(([i,n])=>`<tr><td>${n}</td><td>${inp(i,f[i])}</td></tr>`).join('')}<tr><td>Quant. de volumes</td><td>${FT.vols.length}</td></tr></table>
+      <table><tr><th colspan="2">Características</th></tr>${CARAC.map(([i,n])=>`<tr><td>${n}</td><td>${inp(i,f[i],18)}</td></tr>`).join('')}</table></div>
+      <table><tr><th>Embalagem</th><th>Altura mm</th><th>Largura mm</th><th>Profund. mm</th><th>Cubagem m³</th><th>Peso líq. kg</th><th>Peso bruto kg</th></tr>${FT.vols.map(([v,p],i)=>`<tr><td>Volume ${v||'1/1'}</td>${[0,1,2].map(j=>`<td>${inp(`e${i}_${j}`,f.emb?.[v]?.[j])}</td>`).join('')}<td id="cb${i}">${cub(f.emb?.[v]||[]).toFixed(4)}</td><td>${fmt(p.mat[10]||0)}</td><td>${fmt(p.mat[11]||0)}</td></tr>`).join('')}</table>
+      <table><tr><th>Cor</th><th>Código</th><th>Volume</th><th>Código EAN</th></tr>${g.map((p,i)=>`<tr><td>${h(corDe(p))}</td><td>${h(p.cod)}</td><td>${h(p.volume)}</td><td><input class="ean" data-v="${h(p.volume)}" value="${h(f.ean?.[p.volume]||'')}" size="16"></td></tr>`).join('')}</table></div>`;
+    FT.vols.forEach((_,i)=>[0,1,2].forEach(j=>$(`#e${i}_${j}`).oninput=()=>$('#cb'+i).textContent=cub([0,1,2].map(n=>$(`#e${i}_${n}`).value)).toFixed(4)));
+    $('#sv').onclick=async()=>{const d=lerFicha();ok(await db.from('produtos').upsert({volume:'MOD-FT-'+k,cod:'',cor:'',descricao:'ficha técnica '+FT.titulo,mat:Array(22).fill(0),pecas:d}));salvas.set(k,d);alert('Ficha salva.')};
+  }
+}
+const cub=e=>num(e[0])*num(e[1])*num(e[2])/1e9;
+function lerFicha(){
+  const d={alt:$('#alt').value,larg:$('#larg').value,prof:$('#prof').value,emb:{},ean:{}};CARAC.forEach(([i])=>d[i]=$('#'+i).value);
+  FT.vols.forEach(([v],i)=>d.emb[v]=[0,1,2].map(j=>$(`#e${i}_${j}`).value));document.querySelectorAll('.ean').forEach(x=>d.ean[x.dataset.v]=x.value);return d;
+}
+function tabelasFicha(){
+  const d=lerFicha();
+  return [[['Produto montado','mm'],[['Altura',d.alt],['Largura',d.larg],['Profundidade',d.prof],['Volumes',FT.vols.length]]],[['Característica',''],CARAC.map(([i,n])=>[n,d[i]])],
+    [['Embalagem','Altura mm','Largura mm','Prof. mm','Cubagem m³','Peso líq. kg','Peso bruto kg'],FT.vols.map(([v,p])=>['Volume '+(v||'1/1'),...d.emb[v],cub(d.emb[v]).toFixed(4),fmt(p.mat[10]||0),fmt(p.mat[11]||0)])],
+    [['Cor','Código','Volume','Código EAN'],FT.g.map(p=>[corDe(p),p.cod,p.volume,d.ean[p.volume]])]];
+}
+function prepFicha(){
+  if(!FT)return;const t=([c,l])=>`<table><tr>${c.map(x=>`<th>${h(x)}</th>`).join('')}</tr>${l.map(r=>`<tr>${r.map(x=>`<td>${h(x)}</td>`).join('')}</tr>`).join('')}</table>`,T=tabelasFicha();
+  $('#imp').innerHTML=`<h3>FICHA TÉCNICA - POQUEMA &nbsp; ${h(FT.titulo)}</h3><div class="ft"><div>${FT.img?`<img src="${h(FT.img)}" style="max-width:100%">`:''}</div>${t(T[0])}${t(T[1])}</div>${t(T[2])}${t(T[3])}`;
+}
+function pdfFicha(){
+  const d=new jspdf.jsPDF({orientation:'landscape',format:'a4'}),T=tabelasFicha(),est=(x)=>({theme:'grid',styles:{fontSize:8,cellPadding:1,textColor:0},headStyles:{fillColor:[31,95,191],textColor:255},...x});
+  d.setFontSize(13);d.text('FICHA TÉCNICA - POQUEMA   '+FT.titulo,10,12);
+  if(FT.img){const p=d.getImageProperties(FT.img),k=Math.min(80/p.width,70/p.height);d.addImage(FT.img,'JPEG',10,17,p.width*k,p.height*k)}
+  d.autoTable(est({startY:17,margin:{left:95},tableWidth:85,head:[T[0][0]],body:T[0][1]}));
+  d.autoTable(est({startY:17,margin:{left:184},tableWidth:103,head:[T[1][0]],body:T[1][1]}));
+  d.autoTable(est({startY:92,margin:{left:10,right:10},head:[T[2][0]],body:T[2][1]}));
+  d.autoTable(est({startY:d.lastAutoTable.finalY+4,margin:{left:10,right:10},head:[T[3][0]],body:T[3][1]}));
+  d.save('ficha_'+FT.k.split('|')[0]+'.pdf');
+}
 // ícones de contorno no lugar dos emojis
 const ICO={'📋':'M9 4h6v3H9zM7 5H5v16h14V5h-2M8 12h8M8 16h8','➕':'M12 5v14M5 12h14','📦':'M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8','🗃':'M3 4h18v4H3zM5 8v12h14V8M10 12h4','🗄':'M3 4h18v4H3zM5 8v12h14V8M9 14l2 2 4-4',
 '📥':'M12 3v12M7 10l5 5 5-5M4 17v4h16v-4','🖨':'M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z','📄':'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6','📊':'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16','🧱':'M3 5h18v14H3zM3 12h18M9 5v7M15 12v7',
 '🔍':'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4','🧹':'M6 6l12 12M18 6L6 18','🗑':'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6','↩':'M9 7l-5 5 5 5M4 12h11a5 5 0 010 10','🚫':'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',
-'✅':'M5 12l5 5 9-10','🔌':'M9 3v5M15 3v5M6 8h12v3a6 6 0 01-12 0zM12 17v4','📅':'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4','🎨':'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z','🧩':'M4 4h7v7H4zM13 13h7v7h-7zM13 7h7M4 17h7'};
+'✅':'M5 12l5 5 9-10','🔌':'M9 3v5M15 3v5M6 8h12v3a6 6 0 01-12 0zM12 17v4','📑':'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3','💾':'M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6','📅':'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4','🎨':'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z','🧩':'M4 4h7v7H4zM13 13h7v7h-7zM13 7h7M4 17h7'};
 const reI=new RegExp('('+Object.keys(ICO).join('|')+')\\uFE0F?\\s*','u');
 function icones(raiz){
   const w=document.createTreeWalker(raiz,NodeFilter.SHOW_TEXT),a=[];
