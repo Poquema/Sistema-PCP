@@ -198,7 +198,7 @@ function corpo(){
   const vazia=i=>`<tr class="vazia" data-v="${i}" ondragover="sobre(event,this)" ondragleave="this.classList.remove('da','dp')" ondrop="largar(event,this)"><td class="np"></td><td colspan="${C.length}">Faixa vazia: arraste produtos aqui <button class="s" onclick="vazias.splice(${i},1);corpo()">×</button></td></tr><tr class="sep"><td colspan="${C.length+1}"></td></tr>`;
   const usadas=new Set();
   let html=F.map((r,n)=>{
-    const cab=`<tr class="cabfx"><td class="np"><input type="checkbox" title="Selecionar a faixa toda" ${r.every(l=>sel.has(l.id))?'checked':''} onclick="marcarFaixa('${r.map(l=>l.id).join()}',this.checked)"></td><td colspan="${C.length}"></td></tr>`;
+    const cab='',ckf=`<input type="checkbox" class="np" style="float:left;margin:0 6px;height:12px;width:12px" title="Selecionar a faixa acima" ${r.every(l=>sel.has(l.id))?'checked':''} onclick="marcarFaixa('${r.map(l=>l.id).join()}',this.checked)">`;
     const chave=r.map(l=>parte(l.produtos.descricao)?l.lote+base(l.produtos):l.id);
     let t=cab+r.map((l,i)=>{
       const p=l.produtos,a=chave[i]==chave[i-1],d=chave[i]==chave[i+1];
@@ -208,7 +208,7 @@ function corpo(){
       <td class="np"><input type="checkbox" ${sel.has(l.id)?'checked':''} onclick="marcar(${l.id},this.checked,event.shiftKey)"></td><td class="d" style="background:${tinta(l)}" data-n="${h(l.lote)}" onclick="marcarLote(this.dataset.n)"><b>${h(l.lote)}</b></td><td ${k}>${h(l.volume)}</td><td>${h(p.cod)}</td><td>${h(corDe(p))}</td><td class="d" onclick="mudar(${l.id})">${l.qtd}</td><td title="${h(p.descricao)}">${h(limpa(p.descricao))}</td>
       ${cm.map(i=>`<td>${p.mat[i]?fmt(p.mat[i]*l.qtd):'-'}</td>`).join('')}${ET.map((_,e)=>datas(l,e).map((x,f)=>l.etapas.includes(e)?`<td class="dc" data-c="${e}${f}" data-r="${l.id}"><input class="dt" value="${x}" onchange="digitar(${l.id},${e},${f},this.value)" onkeydown="if(event.key=='Enter')this.blur()"><b class="fh" onmousedown="puxar(event,${l.id},${e},${f})"></b></td>`:'<td class="d">-</td>').join('')).join('')}<td>${situacao(l)}</td><td class="ob" onclick="obs(${l.id})">${h(l.obs||'')}</td></tr>`}).join('');
     const f=r[0].fim;
-    t+=somas(r,'sub','Soma da faixa')+`<tr class="sep" data-id="${r.at(-1).id}" ondragover="sobre(event,this)" ondragleave="this.classList.remove('da','dp')" ondrop="largar(event,this)"><td colspan="${C.length+1}">${verArq?'':`<button title="Criar faixa vazia" class="np" onclick="vazias.push('${f}');corpo()">+</button>`}</td></tr>`;
+    t+=somas(r,'sub','Soma da faixa')+`<tr class="sep" data-id="${r.at(-1).id}" ondragover="sobre(event,this)" ondragleave="this.classList.remove('da','dp')" ondrop="largar(event,this)"><td colspan="${C.length+1}">${ckf}${verArq?'':`<button title="Criar faixa vazia" class="np" onclick="vazias.push('${f}');corpo()">+</button>`}</td></tr>`;
     if(F.findLastIndex(x=>x[0].fim==f)==n)vazias.forEach((a,i)=>{if(a==f){t+=vazia(i);usadas.add(i)}});
     return t}).join('');
   if(!verArq)vazias.forEach((a,i)=>{if(!usadas.has(i))html+=vazia(i)});
@@ -527,7 +527,7 @@ async function produtos(forcar){
     const R=P.filter(serve),ord=$('#or').value=='n'?(a,b)=>a.descricao.localeCompare(b.descricao,'pt'):(a,b)=>(b.mat[19]||0)-(a.mat[19]||0)||(a.mat[12]??1e9)-(b.mat[12]??1e9);
     R.sort(ord);
     const chk=vs=>`<input type="checkbox" data-s="${h(vs.join())}" ${vs.every(v=>M.has(v))?'checked':''}>`;
-    const chip=x=>`<span class="chip" title="Editar (${fmt(x.mat[11]||0)} kg)" data-v="${h(x.volume)}" onclick="formulario(this.dataset.v)">${h(x.volume)}</span>`;
+    const chip=x=>`<span class="chip" title="Editar (${fmt(x.mat[11]||0)} kg)" data-v="${h(x.volume)}" onclick="abrirPorVolume(this.dataset.v)">${h(x.volume)}</span>`;
     let html,n;
     if(t=='s'){n=R.length;html=`<p>Produtos sem código ou sem nome, para conferir o cadastro. Clique no volume para corrigir.</p>${tabela(['','Volume','Código','Descrição','Peso bruto','Data'],R.slice(0,max*2).map(p=>`<tr><td>${chk([p.volume])}</td><td>${chip(p)}</td><td>${h(p.cod||'-')}</td><td>${h(p.descricao)}</td><td>${p.mat[11]>0?fmt(p.mat[11]):'⚠ sem peso'}</td><td>${br(p.mat[19])}</td></tr>`))}`}
     else{const G=new Map();for(const p of R){const k=modelo(p);G.set(k,[...(G.get(k)||[]),p])}n=G.size;
@@ -990,7 +990,8 @@ start();
 @media print{body.pc>*{display:none!important}body.pc>#imp{display:block!important}body.pc .pf{break-after:page}body.pc .al{border:1px solid #000}}</style>
 <script>
 // ---------- plano de corte ----------
-const PCN={BR:'BRANCO',DM:'DAMASCO',OF:'OFFWHITE',CT:'CASTANHO',PT:'PRETO',CZ:'CINZA',CZP:'CINZA',CZG:'CINZA',RP:'RIPADO',CN:'CINAMOMO',CP:'CAPUCCINO',AM:'AMENDOA',CH:'CHUMBO'};
+const PCN={BR:'BRANCO',DM:'DAMASCO',OF:'OFFWHITE',CT:'CASTANHO',PT:'PRETO',CZ:'CINZA',CZP:'CINZA',CZG:'CINZA',RP:'RIPADO',CN:'CINAMON',CP:'CAPUCCINO',AM:'AMENDOA',CH:'CHUMBO'};
+const PCFIXA=/VEIO|IMPREG|CARVALHO/i;
 const PCV=/BRANCO|OFF|DAMASCO|CASTANHO|PRETO|CINZA|RIPADO|AMENDOA|CAPUCC|CINAMOMO|CHUMBO/i;
 let PG=new Map(),PM={},PD=new Date().toLocaleDateString('sv');
 const pcS=()=>{try{return JSON.parse(localStorage.getItem('pc'))||{}}catch(e){return{}}};
@@ -1006,8 +1007,9 @@ async function planoCorte(){
   }
   const ks=[...new Set([...PG.values()].map(g=>'MOD-'+g.k))];
   PM={};if(ks.length)for(const x of ok(await db.from('produtos').select('volume,descricao,pecas').in('volume',ks)))PM[x.volume.slice(4)]=x;
-  m.innerHTML=`<div class="c np"><h3>Plano de Corte</h3><div class="bar">Data <input type="date" value="${PD}" onchange="PD=this.value;pcDesenha()"><button onclick="pcImprimir()">🖨️ Imprimir / PDF dos marcados</button><button onclick="pcExcel()">📊 Excel dos marcados</button></div><div class="bar"><input id="pca" placeholder="Outro produto: código (ex.: 439) e Enter" size="34" onkeydown="if(event.key=='Enter')pcAvulso(this.value)"></div><div id="pcl"></div></div><div id="pcp"></div>`;
+  m.innerHTML=`<div class="c np"><h3>Plano de Corte</h3><div class="bar">Data <input type="date" value="${PD}" onchange="PD=this.value;pcDesenha()"><button onclick="pcImprimir()">🖨️ Imprimir / PDF dos marcados</button><button onclick="pcExcel()">📊 Excel dos marcados</button></div><div class="bar"><input id="pca" list="pcdl" placeholder="Qualquer produto: digite código ou nome e Enter" size="44" onkeydown="if(event.key=='Enter')pcAvulso(this.value)"></div><datalist id="pcdl"></datalist><div id="pcl"></div></div><div id="pcp"></div>`;
   pcDesenha();
+  todas('produtos','volume,cod,descricao','volume').then(T=>{const M2=new Map();T.forEach(p=>{if(!p.volume.startsWith('MOD-')&&p.cod&&!M2.has(p.cod.split('.')[0]))M2.set(p.cod.split('.')[0],limpa(p.descricao).replace(reV,''))});if($('#pcdl'))$('#pcdl').innerHTML=[...M2].map(([k,n])=>`<option value="${h(k)}">${h(n)}</option>`).join('')});
 }
 function pcDesenha(){
   $('#pcl').innerHTML=[...PG.values()].map((g,i)=>`<details ${g.on?'open':''}><summary><input type="checkbox" ${g.on?'checked':''} onchange="pcSet(${i},null,'on',this.checked)"> <b>Lote ${h(g.lote)}</b> · ${h(g.k)} ${h(g.nome)}</summary>${[...g.cores.values()].map(c=>`<label style="display:inline-block;margin:4px 12px 4px 0"><input type="checkbox" ${c.on?'checked':''} onchange="pcSet(${i},'${h(c.cod)}','on',this.checked)"> ${h(c.cod)} ${h(c.cor)} <input type="number" min="0" style="width:70px" value="${c.q}" onchange="pcSet(${i},'${h(c.cod)}','q',+this.value)"></label>`).join('')}</details>`).join('')||'<p>Nenhum lote em produção. Cadastre um em Novo lote.</p>';
@@ -1020,7 +1022,7 @@ function pcPlano(g){
   const vols=[...new Set(cores.flatMap(c=>Object.keys(c.vols)))].sort(),total=soma(cores,c=>c.q);
   (mod?.pecas||[]).forEach((p,n)=>{
     const [nome,un,C,La,E,mat,r1,r2]=p,bd=p.slice(8,12),N=nome.toUpperCase(),bordas=bd.filter(Boolean).length;
-    const porta=/^PORTA/.test(N),gav=/^FRENTE.*GAV/.test(N),varia=PCV.test([r1,r2,...bd].join(' '));
+    const porta=/^PORTA/.test(N),gav=/^FRENTE.*GAV/.test(N),fundo=E<=4&&/FUNDO|TRASEIRO/.test(N)&&!/GAV/.test(N)&&!PCFIXA.test(r1+' '+r2),varia=porta||/^FRENTE/.test(N)||fundo;
     for(const c of cores){
       const t=c.cor.split(/[\/ ]+/).filter(Boolean),av=[];
       const esc=(qt,cor)=>{
@@ -1030,15 +1032,16 @@ function pcPlano(g){
         else if(porta){ac=bordas>0;if(bordas==2){C<La?cm+=3:lg+=3}else if(bordas){cm+=3;lg+=3;if(bordas!=4)av.push(`porta com ${bordas} borda(s), conferir esquadro`)}else av.push('porta sem borda no cadastro')}
         if(porta&&/VIDRO/.test(N))rec=[`${C-119}X${La}`,`115X${La}`];
         if(/BATENTE/.test(N)){const x=(Math.min(C,La)-4)/2;rec=[0,1].map(()=>`${Math.max(C,La)}X${fmt(x)}`)}
-        const fino=E<=4,nm=cor||r1,material=`${fino?'DT':'AGLO'} ${nm||'CRU'} ${String(E).padStart(2,'0')}MM`.toUpperCase();
+        const fino=E<=4,nm=cor||(fino?r1.replace(/^IMP\d+\s*-\s*/i,'').replace(/IMPRESS[AÃ]O (INTERN[AO] |FUNDO )?/i,''):(/MARMORE/i.test(r1)?r1.replace(/^IMP\d+\s*-\s*/i,'').replace(/IMPRESS[AÃ]O /i,''):'')),material=`${fino?'DT':'AGLO'} ${nm||'CRU'} ${String(E).padStart(2,'0')}MM`.toUpperCase();
         const key=n+'|'+material;let x=R.get(key);
-        if(!x)R.set(key,x={cp:p[12]||'',n,nome,un,q:0,dim:[cm,lg],material,acab:ac||rec.length?`${C}X${La}`:'',rec,av:new Set()});
+        if(!x)R.set(key,x={g:fundo?2:varia?1:0,cp:p[12]||'',n,nome,un,q:0,dim:[cm,lg],material,acab:ac||rec.length?`${C}X${La}`:'',rec,av:new Set()});
         x.q+=qt;av.forEach(a=>x.av.add(a));
       };
       if(!varia){esc(un*c.q,'');continue}
       if(!t.length||t.some(s=>!PCN[s]))av.push(`cor ${c.cor||c.cod} sem regra, conferir`);
       const caixa=PCN[t[0]]||c.cor,frente=PCN[t.at(-1)]||c.cor;
-      if(!porta&&!gav){esc(un*c.q,caixa);continue}
+      if(fundo){esc(un*c.q,caixa);continue}
+      if(!porta&&!gav){esc(un*c.q,frente);continue}
       if(!(t.includes('RP')&&t.includes('OF'))){esc(un*c.q,frente);continue}
       if(gav){esc(un*c.q,'OFFWHITE');continue}
       const id=g.k+'|'+n;let pos=S[id];
@@ -1053,12 +1056,12 @@ function pcPlano(g){
     }
   });
   const sel48=cores.some(c=>/RP.*OF/.test(c.cor));
-  const linhas=[...R.values()].sort((a,b)=>a.n-b.n).map(x=>{
+  const linhas=[...R.values()].sort((a,b)=>a.g-b.g||(a.g?a.material.localeCompare(b.material):0)||a.n-b.n).map(x=>{
     const id=g.k+'|'+x.n,cid=g.k+'|cod|'+x.nome;
     const escolha=sel48&&/^PORTA/i.test(x.nome)&&/RIPADO|OFF|DEFINIR/.test(x.material)?` <select class="np" onchange="pcGravar('${id}',this.value)">${[['','posição .48'],['RP','Ripado'],['OF','Off-White'],...(x.un==6?[['6','4 Ripado + 2 Off']]:[])].map(([v,t])=>`<option value="${v}" ${S[id]==v?'selected':''}>${t}</option>`).join('')}</select>`:'';
     return `<tr><td>${x.q}</td><td contenteditable data-c="${h(cid)}" data-o="${h(S[cid]||x.cp)}" onblur="if(this.textContent.trim()!=this.dataset.o)pcGravar(this.dataset.c,this.textContent.trim())">${h(S[cid]||x.cp)}</td><td>${x.un}</td><td>${h(x.nome)}${[...x.av].map(a=>` <span class="al">⚠ ${h(a)}</span>`).join('')}${escolha}</td><td>${x.dim[0]}</td><td>${x.dim[1]}</td><td>${h(x.material)}</td><td>${x.rec.length?'RECORTE':''}</td><td>${x.rec.join('<br>')}</td><td>${x.acab}</td></tr>`}).join('');
   const volt=`<table><tr>${vols.map(v=>`<th>VOLUME ${v.padStart(2,'0')}</th><th>QUANT.</th>`).join('')}</tr>${cores.map(c=>`<tr>${vols.map(v=>`<td>${h(c.vols[v]||'-')} - ${h(c.cod)} - ${h(c.cor)}</td><td>${c.vols[v]?c.q:''}</td>`).join('')}</tr>`).join('')}<tr>${vols.map(v=>`<th>TOTAL</th><th>${soma(cores.filter(c=>c.vols[v]),c=>c.q)}</th>`).join('')}</tr></table>`;
-  return `<div class="pf" data-l="${h(g.lote+' '+g.k)}" data-p="${pend}"><table><tr><th>PLANO DE CORTE · ${h(g.k+' '+g.nome)}</th><th>DATA ${PD.split('-').reverse().join('/')}</th><th>LOTE ${h(g.lote)}</th><th>TOTAL ${total}</th></tr></table>${volt}<br>${linhas?`<table><tr>${['QUANT.','CÓDIGO','UNIT.','NOME','COMP.','LARG.','MATÉRIA-PRIMA','PÇ/COMP','RECORTE','MED/ACAB'].map(c=>`<th>${c}</th>`).join('')}</tr>${linhas}</table>`:`<p><span class="al">⚠ Modelo ${h(g.k)} sem peças cadastradas (ou nenhuma cor marcada)</span></p>`}</div>`;
+  return `<div class="pf" data-l="${h(g.lote+' '+g.k)}" data-p="${pend}"><table><tr><th>PLANO DE CORTE · ${h(g.k+' '+g.nome)}</th><th>DATA ${PD.split('-').reverse().join('/')}</th><th>${g.lote=='avulso'?'SEM LOTE':'LOTE '+h(g.lote)}</th><th>TOTAL ${total}</th></tr></table>${volt}<br>${linhas?`<table><tr>${['QUANT.','CÓDIGO','UNIT.','NOME','COMP.','LARG.','MATÉRIA-PRIMA','PÇ/COMP','RECORTE','MED/ACAB'].map(c=>`<th>${c}</th>`).join('')}</tr>${linhas}</table>`:`<p><span class="al">⚠ Modelo ${h(g.k)} sem peças cadastradas (ou nenhuma cor marcada)</span></p>`}</div>`;
 }
 function pcMarcados(){
   const f=[...document.querySelectorAll('.pf')];
@@ -1091,8 +1094,9 @@ async function pcAvulso(q){
   const k=q.trim().split('.')[0];if(!k)return;
   const r=ok(await db.from('produtos').select('volume,cod,cor,descricao,mat').like('cod',k+'.%')).filter(p=>!p.volume.startsWith('MOD-')&&!fora(p));
   if(!r.length)return alert('Nenhum produto com o código '+k);
-  PX=PX.filter(x=>x.produtos.cod.split('.')[0]!=k).concat(r.map(p=>({lote:'avulso',qtd:1,volume:p.volume,produtos:p})));planoCorte();
+  PX=PX.filter(x=>x.produtos.cod.split('.')[0]!=k).concat(r.map(p=>({lote:'avulso',qtd:1,volume:p.volume,produtos:p})));await planoCorte();PG.forEach(g=>g.on=g.lote=='avulso'&&g.k==k);pcDesenha();
 }
+async function abrirPorVolume(v){const p=ok(await db.from('produtos').select('cod').eq('volume',v).maybeSingle());p?.cod?abrirProduto(p.cod.split('.')[0]):formulario(v)}
 async function mpCarregar(){
   const T=await todas('produtos','volume,cod,descricao,mat,pecas','volume'),mods=new Map(),itens=new Map();
   let precos={};
@@ -1119,9 +1123,10 @@ async function materias(){
   rel=false;$('#acoes').innerHTML='';m.innerHTML='<p>Carregando…</p>';await mpCarregar();
   const I=[...MP.itens.values()].sort((a,b)=>a.tipo.localeCompare(b.tipo)||a.nome.localeCompare(b.nome,'pt'));
   m.innerHTML=`<div class="c"><h3>Matéria-prima</h3><div class="bar"><input id="mpf" placeholder="Filtrar" oninput="mpFiltro()"><label><input type="checkbox" id="mps" onchange="mpFiltro()"> só sem preço</label><button onclick="mpSalvar()">💾 Salvar preços</button></div>
-  <div class="q">${tabela(['Tipo','Matéria-prima','Preço por','Preço (R$)'],I.map(i=>`<tr class="mpl"><td>${i.tipo}</td><td>${h(i.nome)}</td><td>${h(i.und)}</td><td><input class="pr" data-id="${h(i.id)}" value="${MP.precos[i.id]?String(MP.precos[i.id]).replace('.',','):''}" size="10"></td></tr>`))}</div></div>
+  <div class="q">${tabela(['Tipo','Código','Descrição','Preço por','Preço (R$)'],I.map(i=>`<tr class="mpl"><td>${i.tipo}</td>${mpCod(i.nome)}<td>${h(i.und)}</td><td><input class="pr" data-id="${h(i.id)}" value="${MP.precos[i.id]?String(MP.precos[i.id]).replace('.',','):''}" size="10"></td></tr>`))}</div></div>
   <div class="c"><h3>Custo por produto</h3>${tabela(['Código','Produto','Custo de materiais','Situação'],[...MP.mods].map(([k,g])=>{const c=custo(g);return `<tr><td>${k}</td><td>${h(g.nome)}</td><td>${reais(c.t)}${c.falta||!g.pecas||!g.acs?' (parcial)':''}</td><td>${situ(g,c)} <button onclick="abrirProduto('${k}')">Abrir</button></td></tr>`}))}</div>`;
 }
+const mpCod=n=>{const x=n.match(/^([A-Z]{1,4}\d{2,})\s*-?\s*(.*)$/i);return `<td>${x?h(x[1]):''}</td><td>${h(x?x[2]:n)}</td>`};
 function mpFiltro(){const q=$('#mpf').value.toLowerCase(),s=$('#mps').checked;document.querySelectorAll('.mpl').forEach(t=>t.style.display=t.textContent.toLowerCase().includes(q)&&!(s&&t.querySelector('input').value)?'':'none')}
 async function mpSalvar(){
   document.querySelectorAll('.pr').forEach(i=>{const v=num(i.value);v>0?MP.precos[i.dataset.id]=v:delete MP.precos[i.dataset.id]});
@@ -1131,9 +1136,11 @@ async function abrirProduto(k){
   await mpCarregar();
   const g=MP.mods.get(k)||{nome:'',usos:[],pecas:0,acs:0},c=custo(g);
   const V=ok(await db.from('produtos').select('volume,cod,cor,descricao,mat,img').like('cod',k+'.%')).filter(p=>!p.volume.startsWith('MOD-'));
-  abrirModal(`<button onclick="fecharModal(true)">✖ Fechar</button><h3>${h(k)} ${h(g.nome)}</h3><p><b>Custo de materiais: ${reais(c.t)}</b> (${situ(g,c)})</p>
+  const X=ok(await db.from('produtos').select('volume,pecas').in('volume',['MOD-'+k,'MOD-ACS-'+k])),mod=X.find(x=>x.volume=='MOD-'+k),ac=X.find(x=>x.volume!='MOD-'+k);
+  abrirModal(`<button onclick="fecharModal(true)">✖ Fechar</button> <button onclick="fecharModal(true);pcAvulso('${h(k)}')">🪚 Plano de corte deste produto</button><h3>${h(k)} ${h(g.nome)}</h3><p><b>Custo de materiais: ${reais(c.t)}</b> (${situ(g,c)})</p>
   ${V.find(p=>p.img)?`<img src="${h(V.find(p=>p.img).img)}" style="max-width:320px">`:''}<p>PDF do projeto ou foto (vale para todos os volumes e cores): <input type="file" accept="image/*,.pdf" onchange="pdfProduto('${h(k)}',this.files[0])"></p><h4>Volumes e cores</h4>${tabela(['Volume','Código','Cor','Descrição','Peso bruto',''],V.map(p=>`<tr><td>${h(p.volume)}</td><td>${h(p.cod)}</td><td>${h(corDe(p))}</td><td>${h(p.descricao)}</td><td>${fmt(p.mat[11]||0)}</td><td><button onclick="formulario('${h(p.volume)}')">Editar</button></td></tr>`))}
-  <div id="furProd"></div><h4>Peças, materiais e acessórios</h4>${tabela(['Item','Matéria-prima','Quant.','Custo'],g.usos.map(u=>{const i=MP.itens.get(u.id),p=MP.precos[u.id];return `<tr><td>${h(u.onde)}</td><td>${h(i.nome)}</td><td>${u.q.toLocaleString('pt-BR',{maximumFractionDigits:4})} × ${h(i.und)}</td><td>${p?reais(u.q*p):'sem preço'}</td></tr>`}))}`);
+  <div id="furProd"></div><h4>Peças</h4>${tabela(['Código','Peça','Comp.','Larg.','Esp.','Qtd.'],(mod?.pecas||[]).map(p=>`<tr><td>${h(p[12]||'')}</td><td>${h(p[0])}</td><td>${p[2]}</td><td>${p[3]}</td><td>${p[4]}</td><td>${p[1]}</td></tr>`))}
+  <h4>Acessórios e embalagem</h4>${tabela(['Código','Descrição','Quantidade'],(ac?.pecas||[]).map(a=>`<tr><td>${h(a[0])}</td><td>${h(a[1])}</td><td>${a[3].toLocaleString('pt-BR',{maximumFractionDigits:5})} ${h(a[2])}</td></tr>`))}`);
   furacaoDoProduto(k);
 }
 </script>
