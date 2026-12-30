@@ -120,7 +120,7 @@ async function start(){
   if(!cfg)return telaConexao();
   db=supabase.createClient(cfg.u,cfg.k);
   if(!(await db.auth.getSession()).data.session)return telaLogin(cfg.u);
-  $('#nav').innerHTML=`<button onclick="verArq=false;carregar()">📋 Lotes</button> <button onclick="adicionar('')">➕ Novo lote</button> <button onclick="produtos()">📦 Produtos</button> <button onclick="verArq=true;sel.clear();carregar()">🗃️ Lotes finalizados</button> <button onclick="importar()">📥 Importar planilha</button> <button onclick="fichas()">📑 Ficha técnica</button><span id="acoes"></span>`;
+  $('#nav').innerHTML=`<button onclick="verArq=false;carregar()">📋 Lotes</button> <button onclick="adicionar('')">➕ Novo lote</button> <button onclick="produtos()">📦 Produtos</button> <button onclick="verArq=true;sel.clear();carregar()">🗃️ Lotes finalizados</button> <button onclick="importar()">📥 Importar planilha</button> <button onclick="fichas()">📑 Ficha técnica</button> <button onclick="planoCorte()">🪚 Plano de Corte</button><span id="acoes"></span>`;
   $('#nav').addEventListener('click',e=>{if(!e.target.closest('#acoes'))$('#acoes').innerHTML=''},true);
   carregar();
 }
@@ -952,4 +952,101 @@ function icones(raiz){
 }
 new MutationObserver(M=>M.forEach(r=>r.addedNodes.forEach(n=>{if(n.nodeType==1&&n.tagName!='svg')icones(n)}))).observe(document.body,{childList:true,subtree:true});
 start();
-</script></body></html>
+</script><style>.pf{background:#fff;color:#000;padding:8px;margin:12px 0;overflow-x:auto}.pf table{border-collapse:collapse;width:100%;font-size:11px}.pf td,.pf th{border:1px solid #000;padding:2px 4px}.al{background:#ffd54a;color:#000;border-radius:3px;padding:0 4px;font-size:10px;display:inline-block}
+@media print{body.pc>*{display:none!important}body.pc>#imp{display:block!important}body.pc .pf{break-after:page}body.pc .al{border:1px solid #000}}</style>
+<script>
+// ---------- plano de corte ----------
+const PCN={BR:'BRANCO',DM:'DAMASCO',OF:'OFFWHITE',CT:'CASTANHO',PT:'PRETO',CZ:'CINZA',CZP:'CINZA',CZG:'CINZA',RP:'RIPADO',CN:'CINAMOMO',CP:'CAPUCCINO',AM:'AMENDOA',CH:'CHUMBO'};
+const PCV=/BRANCO|OFF|DAMASCO|CASTANHO|PRETO|CINZA|RIPADO|AMENDOA|CAPUCC|CINAMOMO|CHUMBO/i;
+let PG=new Map(),PM={},PD=new Date().toLocaleDateString('sv');
+const pcS=()=>{try{return JSON.parse(localStorage.getItem('pc'))||{}}catch(e){return{}}};
+function pcGravar(k,v){try{localStorage.setItem('pc',JSON.stringify({...pcS(),[k]:v}))}catch(e){}pcDesenha()}
+async function planoCorte(){
+  rel=false;$('#acoes').innerHTML='';m.innerHTML='<p>Carregando lotes…</p>';await carregar(true);
+  const ant=PG;PG=new Map();
+  for(const l of L.filter(l=>!arq(l))){
+    const k=l.produtos.cod.split('.')[0],id=l.lote+'|'+k;if(!k)continue;
+    const g=PG.get(id)||{id,lote:l.lote,k,nome:limpa(l.produtos.descricao).replace(reV,'').trim(),on:ant.get(id)?.on||false,cores:new Map()};PG.set(id,g);
+    const c=g.cores.get(l.produtos.cod)||{cod:l.produtos.cod,cor:corDe(l.produtos),vols:{},on:true,q:0};g.cores.set(c.cod,c);
+    const v=(parte(l.produtos.descricao)||'1/1').split('/')[0];c.vols[v]=l.volume;c.q=Math.max(c.q,l.qtd);
+  }
+  const ks=[...new Set([...PG.values()].map(g=>'MOD-'+g.k))];
+  PM={};if(ks.length)for(const x of ok(await db.from('produtos').select('volume,descricao,pecas').in('volume',ks)))PM[x.volume.slice(4)]=x;
+  m.innerHTML=`<div class="c np"><h3>Plano de Corte</h3><div class="bar">Data <input type="date" value="${PD}" onchange="PD=this.value;pcDesenha()"><button onclick="pcImprimir()">🖨️ Imprimir / PDF dos marcados</button><button onclick="pcExcel()">📊 Excel dos marcados</button></div><div id="pcl"></div></div><div id="pcp"></div>`;
+  pcDesenha();
+}
+function pcDesenha(){
+  $('#pcl').innerHTML=[...PG.values()].map((g,i)=>`<details ${g.on?'open':''}><summary><input type="checkbox" ${g.on?'checked':''} onchange="pcSet(${i},null,'on',this.checked)"> <b>Lote ${h(g.lote)}</b> · ${h(g.k)} ${h(g.nome)}</summary>${[...g.cores.values()].map(c=>`<label style="display:inline-block;margin:4px 12px 4px 0"><input type="checkbox" ${c.on?'checked':''} onchange="pcSet(${i},'${h(c.cod)}','on',this.checked)"> ${h(c.cod)} ${h(c.cor)} <input type="number" min="0" style="width:70px" value="${c.q}" onchange="pcSet(${i},'${h(c.cod)}','q',+this.value)"></label>`).join('')}</details>`).join('')||'<p>Nenhum lote em produção. Cadastre um em Novo lote.</p>';
+  $('#pcp').innerHTML=[...PG.values()].filter(g=>g.on).map(pcPlano).join('');
+}
+function pcSet(i,cod,campo,v){const g=[...PG.values()][i];(cod?g.cores.get(cod):g)[campo]=v;pcDesenha()}
+function pcPlano(g){
+  const cores=[...g.cores.values()].filter(c=>c.on&&c.q>0),mod=PM[g.k],S=pcS(),R=new Map(),titulo=(g.nome+' '+(mod?.descricao||'')).toUpperCase();
+  let pend=0;
+  const vols=[...new Set(cores.flatMap(c=>Object.keys(c.vols)))].sort(),total=soma(cores,c=>c.q);
+  (mod?.pecas||[]).forEach((p,n)=>{
+    const [nome,un,C,La,E,mat,r1,r2,...bd]=p,N=nome.toUpperCase(),bordas=bd.filter(Boolean).length;
+    const porta=/^PORTA/.test(N),gav=/^FRENTE.*GAV/.test(N),varia=PCV.test([r1,r2,...bd].join(' '));
+    for(const c of cores){
+      const t=c.cor.split(/[\/ ]+/).filter(Boolean),av=[];
+      const esc=(qt,cor)=>{
+        let cm=C,lg=La,rec=[],ac=false;
+        if(gav){if(C>220){cm+=3;ac=true}if(La>220){lg+=3;ac=true}}
+        else if(/^TAMPO/.test(N)){cm+=3;ac=true;if(bordas<3)av.push(`tampo com ${bordas} borda(s), mínimo 3`)}
+        else if(porta){ac=bordas>0;if(bordas==2){C<La?cm+=3:lg+=3}else if(bordas){cm+=3;lg+=3;if(bordas!=4)av.push(`porta com ${bordas} borda(s), conferir esquadro`)}else av.push('porta sem borda no cadastro')}
+        if(porta&&/VIDRO/.test(N))rec=[`${C-119}X${La}`,`115X${La}`];
+        if(/BATENTE/.test(N)){const x=(Math.min(C,La)-4)/2;rec=[0,1].map(()=>`${Math.max(C,La)}X${fmt(x)}`)}
+        const fino=E<=4,nm=cor||r1,material=`${fino?'DT':'AGLO'} ${nm||'CRU'} ${String(E).padStart(2,'0')}MM`.toUpperCase();
+        const key=n+'|'+material;let x=R.get(key);
+        if(!x)R.set(key,x={n,nome,un,q:0,dim:[cm,lg],material,acab:ac||rec.length?`${C}X${La}`:'',rec,av:new Set()});
+        x.q+=qt;av.forEach(a=>x.av.add(a));
+      };
+      if(!varia){esc(un*c.q,'');continue}
+      if(!t.length||t.some(s=>!PCN[s]))av.push(`cor ${c.cor||c.cod} sem regra, conferir`);
+      const caixa=PCN[t[0]]||c.cor,frente=PCN[t.at(-1)]||c.cor;
+      if(!porta&&!gav){esc(un*c.q,caixa);continue}
+      if(!(t.includes('RP')&&t.includes('OF'))){esc(un*c.q,frente);continue}
+      if(gav){esc(un*c.q,'OFFWHITE');continue}
+      const id=g.k+'|'+n;let pos=S[id];
+      if(!pos){
+        if(/COZ|A[EÉ]REO|PANELEIRO/.test(titulo+N))pos=/SUP/.test(N)?'RP':/INF/.test(N)?'OF':'';
+        else if(/6 ?P/.test(titulo))pos=/MEIO|CENTR/.test(N)?'OF':/LAT/.test(N)?'RP':un==6?'6':'';
+        else if(/C[OÔ]MODA|ROUPEIRO.*2 ?P.*2 ?G/.test(titulo)&&!/4 ?P/.test(titulo))pos='RP';
+      }
+      if(pos=='6'){esc(4*c.q,'RIPADO');esc(2*c.q,'OFFWHITE')}
+      else if(pos)esc(un*c.q,pos=='RP'?'RIPADO':'OFFWHITE');
+      else{pend++;av.push('porta .48 sem posição: escolha');esc(un*c.q,'A DEFINIR')}
+    }
+  });
+  const sel48=cores.some(c=>/RP.*OF/.test(c.cor));
+  const linhas=[...R.values()].sort((a,b)=>a.n-b.n).map(x=>{
+    const id=g.k+'|'+x.n,cid=g.k+'|cod|'+x.nome;
+    const escolha=sel48&&/^PORTA/i.test(x.nome)&&/RIPADO|OFF|DEFINIR/.test(x.material)?` <select class="np" onchange="pcGravar('${id}',this.value)">${[['','posição .48'],['RP','Ripado'],['OF','Off-White'],...(x.un==6?[['6','4 Ripado + 2 Off']]:[])].map(([v,t])=>`<option value="${v}" ${S[id]==v?'selected':''}>${t}</option>`).join('')}</select>`:'';
+    return `<tr><td>${x.q}</td><td contenteditable data-c="${h(cid)}" onblur="if(this.textContent!=(pcS()[this.dataset.c]||''))pcGravar(this.dataset.c,this.textContent.trim())">${h(S[cid]||'')}</td><td>${x.un}</td><td>${h(x.nome)}${[...x.av].map(a=>` <span class="al">⚠ ${h(a)}</span>`).join('')}${escolha}</td><td>${x.dim[0]}</td><td>${x.dim[1]}</td><td>${h(x.material)}</td><td>${x.rec.length?'RECORTE':''}</td><td>${x.rec.join('<br>')}</td><td>${x.acab}</td></tr>`}).join('');
+  const volt=`<table><tr>${vols.map(v=>`<th>VOLUME ${v.padStart(2,'0')}</th><th>QUANT.</th>`).join('')}</tr>${cores.map(c=>`<tr>${vols.map(v=>`<td>${h(c.vols[v]||'-')} - ${h(c.cod)} - ${h(c.cor)}</td><td>${c.vols[v]?c.q:''}</td>`).join('')}</tr>`).join('')}<tr>${vols.map(v=>`<th>TOTAL</th><th>${soma(cores.filter(c=>c.vols[v]),c=>c.q)}</th>`).join('')}</tr></table>`;
+  return `<div class="pf" data-l="${h(g.lote+' '+g.k)}" data-p="${pend}"><table><tr><th>PLANO DE CORTE · ${h(g.k+' '+g.nome)}</th><th>DATA ${PD.split('-').reverse().join('/')}</th><th>LOTE ${h(g.lote)}</th><th>TOTAL ${total}</th></tr></table>${volt}<br>${linhas?`<table><tr>${['QUANT.','CÓDIGO','UNIT.','NOME','COMP.','LARG.','MATÉRIA-PRIMA','PÇ/COMP','RECORTE','MED/ACAB'].map(c=>`<th>${c}</th>`).join('')}</tr>${linhas}</table>`:`<p><span class="al">⚠ Modelo ${h(g.k)} sem peças cadastradas (ou nenhuma cor marcada)</span></p>`}</div>`;
+}
+function pcMarcados(){
+  const f=[...document.querySelectorAll('.pf')];
+  if(!f.length){alert('Marque pelo menos um lote.');return}
+  const p=f.filter(x=>+x.dataset.p);
+  if(p.length){alert('Defina a posição das portas .48 antes de fechar: lote '+p.map(x=>x.dataset.l).join(', '));return}
+  return f;
+}
+function pcImprimir(){
+  const f=pcMarcados();if(!f)return;
+  $('#imp').innerHTML=f.map(x=>x.outerHTML).join('');$('#imp').querySelectorAll('select').forEach(s=>s.remove());
+  document.body.classList.add('pc');
+  addEventListener('afterprint',()=>{document.body.classList.remove('pc');$('#imp').innerHTML=''},{once:true});
+  print();
+}
+function pcExcel(){
+  const f=pcMarcados();if(!f)return;const wb=XLSX.utils.book_new();
+  f.forEach((x,i)=>{const c=x.cloneNode(true);c.querySelectorAll('select').forEach(s=>s.remove());
+    const a=[];c.querySelectorAll('tr').forEach(r=>a.push([...r.cells].map(d=>/^\d+$/.test(d.textContent)?+d.textContent:d.innerHTML.includes('<br>')?d.innerHTML.replace(/<br>/g,' / '):d.textContent)));
+    const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[28,12,12,42,8,8,28,10,18,12].map(wch=>({wch}));
+    XLSX.utils.book_append_sheet(wb,ws,`${i+1} ${x.dataset.l}`.replace(/[\\\/?*\[\]:]/g,'-').slice(0,31))});
+  XLSX.writeFile(wb,'plano_de_corte_'+PD+'.xlsx');
+}
+</script>
+</body></html>
